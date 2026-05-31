@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Admin - Rifa Ek Traduções</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #2c3e50; color: white; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: #34495e; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        h1 { text-align: center; margin-bottom: 20px; color: #ecf0f1; }
+        
+        .card { background: #2c3e50; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #7f8c8d; }
+        .card h2 { margin-top: 0; font-size: 1.2rem; color: #f1c40f; }
+        
+        input[type="number"] { width: 100px; padding: 10px; border-radius: 5px; border: none; font-size: 1rem; margin-right: 10px; }
+        button { padding: 10px 15px; border: none; border-radius: 5px; background: #27ae60; color: white; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #2ecc71; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #7f8c8d; }
+        th { background-color: #1abc9c; color: white; }
+        .status-reservado { color: #f1c40f; font-weight: bold; }
+        .status-pago { color: #e74c3c; font-weight: bold; }
+    </style>
+
+    <script>
+        const senhaAdmin = "ek123"; // Mude esta senha depois!
+        const acesso = prompt("Área Restrita. Digite a senha do administrador:");
+        if (acesso !== senhaAdmin) {
+            alert("Acesso bloqueado! Você não tem permissão.");
+            window.location.href = "index.html"; // Expulsa o usuário para a página inicial
+        }
+    </script>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Painel de Controle ⚙️</h1>
+
+        <div class="card">
+            <h2>Alterar Quantidade de Números</h2>
+            <p>Se você alterar aqui, a grade do site dos clientes muda automaticamente.</p>
+            <input type="number" id="input-total-numeros" placeholder="Ex: 35">
+            <button onclick="atualizarTotalNumeros()">Salvar Nova Quantidade</button>
+        </div>
+
+        <div class="card">
+            <h2>Clientes Cadastrados</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nº</th>
+                        <th>Nome</th>
+                        <th>WhatsApp</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="tabela-clientes">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        // =========================================================================
+        // COLE O SEU CÓDIGO FIREBASECONFIG AQUI NOVAMENTE
+        // =========================================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCLCakA2iQ3h7c7xWlkdy7VSxXqaOBErm8",
+  authDomain: "rifa-ek-traducoes.firebaseapp.com",
+  databaseURL: "https://rifa-ek-traducoes-default-rtdb.firebaseio.com",
+  projectId: "rifa-ek-traducoes",
+  storageBucket: "rifa-ek-traducoes.firebasestorage.app",
+  messagingSenderId: "66951426152",
+  appId: "1:66951426152:web:3e9e92c2669a569b38cbdd",
+  measurementId: "G-XP8N03G1GM"
+        };
+        // =========================================================================
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // 1. Atualizar o total de números no banco de dados
+        window.atualizarTotalNumeros = function() {
+            const novoTotal = parseInt(document.getElementById('input-total-numeros').value);
+            if (!novoTotal || novoTotal <= 0) return alert("Digite um número válido.");
+
+            set(ref(db, 'rifa/configuracoes/total_numeros'), novoTotal)
+                .then(() => alert("Quantidade de números atualizada com sucesso! Verifique o site das clientes."))
+                .catch((error) => console.error(error));
+        }
+
+        // 2. Carregar a lista de clientes em tempo real
+        const numerosRef = ref(db, 'rifa/numeros');
+        onValue(numerosRef, (snapshot) => {
+            const numeros = snapshot.val() || {};
+            const tbody = document.getElementById('tabela-clientes');
+            tbody.innerHTML = ''; // Limpa a tabela para atualizar
+
+            // Transforma o objeto do Firebase em um array para facilitar a exibição
+            Object.keys(numeros).forEach(numeroStr => {
+                const num = parseInt(numeroStr);
+                const dados = numeros[num];
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><strong>${num}</strong></td>
+                    <td>${dados.nome}</td>
+                    <td><a href="https://wa.me/55${dados.whatsapp.replace(/\D/g, '')}" target="_blank" style="color: #3498db;">${dados.whatsapp}</a></td>
+                    <td class="status-${dados.status}">${dados.status.toUpperCase()}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        });
+
+        // Carrega o número atual que está no banco para preencher o input
+        onValue(ref(db, 'rifa/configuracoes/total_numeros'), (snapshot) => {
+            const total = snapshot.val();
+            if (total) document.getElementById('input-total-numeros').value = total;
+        });
+    </script>
+</body>
+</html>

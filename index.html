@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rifa do Ek Traduções</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f7f9fc; color: #333; padding: 20px; text-align: center; }
+        
+        header { margin-bottom: 30px; }
+        header h1 { color: #2c3e50; font-size: 2.5rem; margin-bottom: 10px; }
+        header p { color: #7f8c8d; font-size: 1.1rem; }
+
+        /* Grade de Números */
+        .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 600px; margin: 20px auto; padding: 10px; }
+        
+        .numero { width: 55px; height: 55px; background: #2ecc71; color: white; display: flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: bold; font-size: 1.2rem; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: all 0.2s ease; }
+        .numero:hover { transform: translateY(-3px); box-shadow: 0 6px 12px rgba(0,0,0,0.15); background: #27ae60; }
+        
+        /* Estados dos números */
+        .numero.reservado { background: #f1c40f; color: #2c3e50; cursor: not-allowed; animation: pulse 1.5s infinite; }
+        .numero.pago { background: #e74c3c; color: white; cursor: not-allowed; }
+
+        /* Modal Estruturado */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.5); z-index: 1000; justify-content: center; align-items: center; }
+        .modal { background: white; padding: 30px; border-radius: 15px; width: 90%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); text-align: left; position: relative; }
+        .modal h2 { margin-bottom: 20px; color: #2c3e50; font-size: 1.5rem; text-align: center; }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 600; color: #555; }
+        .form-group input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; outline: none; }
+        .form-group input:focus { border-color: #3498db; }
+
+        .btn-comprar { width: 100%; background: #3498db; color: white; border: none; padding: 14px; border-radius: 8px; font-size: 1.1rem; font-weight: bold; cursor: pointer; transition: background 0.2s; margin-top: 10px; }
+        .btn-comprar:hover { background: #2980b9; }
+        .btn-fechar { width: 100%; background: #e74c3c; color: white; border: none; padding: 10px; border-radius: 8px; font-size: 1rem; cursor: pointer; margin-top: 8px; }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Rifa do Ek Traduções</h1>
+        <p>Escolha seus números da sorte. Ao comprar, você libera 5 PDFs de amigurumis exclusivos!</p>
+    </header>
+
+    <div class="grid" id="grid-numeros"></div>
+
+    <div class="modal-overlay" id="modal-compra">
+        <div class="modal">
+            <h2 id="titulo-modal">Reservar Número 00</h2>
+            
+            <div class="form-group">
+                <label for="nome-cliente">Nome Completo:</label>
+                <input type="text" id="nome-cliente" placeholder="Ex: Maria Silva">
+            </div>
+            
+            <div class="form-group">
+                <label for="whatsapp-cliente">WhatsApp / Celular:</label>
+                <input type="tel" id="whatsapp-cliente" placeholder="Ex: 11999999999">
+            </div>
+
+            <button class="btn-comprar" onclick="salvarReserva()">Confirmar e Ir para o Pagamento</button>
+            <button class="btn-fechar" onclick="fecharModal()">Cancelar</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        // =========================================================================
+        // APAGUE ESTE BLOCO ABAIXO E COLE O CÓDIGO QUE O FIREBASE TE DEU AQUI:
+        // =========================================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCLCakA2iQ3h7c7xWlkdy7VSxXqaOBErm8",
+  authDomain: "rifa-ek-traducoes.firebaseapp.com",
+  databaseURL: "https://rifa-ek-traducoes-default-rtdb.firebaseio.com",
+  projectId: "rifa-ek-traducoes",
+  storageBucket: "rifa-ek-traducoes.firebasestorage.app",
+  messagingSenderId: "66951426152",
+  appId: "1:66951426152:web:3e9e92c2669a569b38cbdd",
+  measurementId: "G-XP8N03G1GM"
+        };
+        // =========================================================================
+
+        // Inicializa o Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        let numeroSelecionado = null;
+        const totalNumerosPadrao = 50; 
+
+        const rifaRef = ref(db, 'rifa');
+        onValue(rifaRef, (snapshot) => {
+            const data = snapshot.val() || {};
+            const config = data.configuracoes || {};
+            const listaNumeros = data.numeros || {};
+            
+            const total = config.total_numeros || totalNumerosPadrao;
+            const grid = document.getElementById('grid-numeros');
+            grid.innerHTML = ''; 
+
+            for (let i = 1; i <= total; i++) {
+                let btn = document.createElement('div');
+                btn.className = 'numero';
+                btn.textContent = i;
+
+                if (listaNumeros[i]) {
+                    const status = listaNumeros[i].status;
+                    if (status === 'reservado') {
+                        btn.classList.add('reservado');
+                    } else if (status === 'pago') {
+                        btn.classList.add('pago');
+                    }
+                }
+
+                btn.onclick = () => {
+                    if (!btn.classList.contains('reservado') && !btn.classList.contains('pago')) {
+                        abrirModal(i);
+                    } else {
+                        alert("Este número já foi escolhido por outra pessoa!");
+                    }
+                };
+
+                grid.appendChild(btn);
+            }
+        });
+
+        window.abrirModal = function(num) {
+            numeroSelecionado = num;
+            document.getElementById('titulo-modal').innerText = "Reservar Número " + num;
+            document.getElementById('modal-compra').style.display = "flex";
+        }
+
+        window.fecharModal = function() {
+            document.getElementById('modal-compra').style.display = "none";
+            document.getElementById('nome-cliente').value = '';
+            document.getElementById('whatsapp-cliente').value = '';
+        }
+
+        window.salvarReserva = function() {
+            const nome = document.getElementById('nome-cliente').value.trim();
+            const whatsapp = document.getElementById('whatsapp-cliente').value.trim();
+
+            if (!nome || !whatsapp) {
+                alert("Por favor, preencha todos os campos para continuar.");
+                return;
+            }
+
+            set(ref(db, 'rifa/numeros/' + numeroSelecionado), {
+                nome: nome,
+                whatsapp: whatsapp,
+                status: 'reservado',
+                data_reserva: new Date().toISOString()
+            }).then(() => {
+                fecharModal();
+                alert(`Número ${numeroSelecionado} reservado com sucesso! Próximo passo: Gerar o checkout do Mercado Pago.`);
+            }).catch((error) => {
+                console.error("Erro ao salvar:", error);
+                alert("Ocorreu um erro ao reservar o número. Tente novamente.");
+            });
+        }
+    </script>
+</body>
+</html>
